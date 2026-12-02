@@ -21,6 +21,17 @@ export async function getAccount(email) {
   return data;
 }
 
+/* Does the server accept this signed-in person as a portfolio member?
+ * (any @british-school.org email, award staff, or a Panthers user who is not
+ * switched off). The server decides; a refused person gets 401. */
+export async function confirmMember() {
+  const res = await fetch(`${supabaseUrl}/functions/v1/journey-directory?years=1`, {
+    headers: await functionHeaders()
+  });
+  const json = await res.json().catch(() => ({}));
+  return Boolean(res.ok && json.ok);
+}
+
 export async function getParentChildren(email) {
   const { data: links, error } = await supabase
     .from('parent_student_links')

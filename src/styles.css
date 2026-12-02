@@ -7356,3 +7356,34 @@ button.endorseYear:hover .endorseYearGo { opacity: 1; transform: translate(2px, 
   font-family: "Playfair Display", Georgia, serif;
   font-style: italic;
 }
+
+/* ---- Single sign-in: Explore more PE apps + Continue with Panthers ---- */
+.exploreApps{position:relative;display:inline-flex}
+.exploreBtn{display:inline-flex;align-items:center;gap:8px;cursor:pointer;font:inherit;color:inherit;background:transparent;border:0;padding:8px;border-radius:12px}
+.exploreBtn:hover{background:rgba(255,255,255,.08)}
+.exploreMenu{position:absolute;right:0;bottom:calc(100% + 8px);z-index:80;min-width:250px;padding:12px;border-radius:18px;background:#112b62;border:1px solid #1f3f80;box-shadow:0 18px 40px rgba(0,0,0,.35);color:#fff;text-align:left}
+.ldTop .exploreMenu,.landingTop .exploreMenu{bottom:auto;top:calc(100% + 8px)}
+.exploreMenu p{margin:0 4px 8px;font-size:12.5px;color:#a9b8de}
+.exploreMenu a{display:block;padding:10px 12px;margin-top:6px;border-radius:14px;background:#0f2658;border:1px solid #1f3f80;color:#fff;text-decoration:none}
+.exploreMenu a:hover{border-color:#e7c069}
+.exploreMenu b{display:block;font-size:15px}
+.exploreMenu small{display:block;margin-top:2px;font-size:12px;color:#a9b8de}
+.panthersSso{display:grid;gap:10px;margin:6px 0 4px}
+.panthersSsoBtn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;padding:16px 18px;border:0;border-radius:16px;cursor:pointer;font:inherit;font-weight:800;letter-spacing:.04em;background:#e7c069;color:#13224a}
+.panthersSsoNote{margin:0;text-align:center;font-size:13px;opacity:.75}
+.staffLink{display:block;margin:12px auto 0;background:none;border:0;cursor:pointer;font:inherit;font-size:13px;text-decoration:underline;opacity:.8;color:inherit}
+
+/* ---------- Sign-in choice: two clearly separate buttons ---------- */
+.loginChoice { margin: 16px 0 0; }
+.loginChoiceLabel { display: block; margin: 0 0 8px; font: 700 11px/1 'Inter', system-ui, sans-serif; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.7; }
+.loginChoice .panthersSsoBtn,
+.loginChoice .codeSignInBtn { width: 100%; }
+.codeSignInBtn {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 16px 20px; border: 0; border-radius: 14px; cursor: pointer;
+  background: #151449; color: #fff; font: 700 14px/1 'Inter', system-ui, sans-serif; letter-spacing: 0.06em;
+}
+.codeSignInBtn:hover { background: #1f1e6b; }
+[data-theme="dark"] .codeSignInBtn { background: #232267; border: 1px solid rgba(255,255,255,0.25); }
+.roleAccessHead { margin: 22px 0 4px; }
+.roleAccessNote { margin: 0 0 12px; opacity: 0.75; font-size: 14px; }

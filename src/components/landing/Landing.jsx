@@ -33,6 +33,7 @@ import { useTheme } from '../../lib/theme';
 import './Landing.css';
 import { friendlyError } from '../../lib/friendly';
 import { rankByName } from '../../lib/nameSearch';
+import ExploreApps from '../ExploreApps';
 
 /* Sign in, then come straight back to this landing page. */
 const LOGIN_TO_GALLERY = `/login?next=${encodeURIComponent('/')}`;
@@ -402,11 +403,11 @@ export function RequestAccess({ person = null, member = false, photo = '', gener
 /* brings them back here with their search already running.           */
 /* ------------------------------------------------------------------ */
 
-function TopSearch({ member, ready, photos, onOpen, onPool }) {
+function TopSearch({ member, ready, photos, onOpen, onPool, inline = false }) {
   const initial = useMemo(() => new URLSearchParams(window.location.search).get('q') || '', []);
   const [query, setQuery] = useState(initial);
   const [focused, setFocused] = useState(Boolean(initial));
-  const [expanded, setExpanded] = useState(Boolean(initial));
+  const [expanded, setExpanded] = useState(Boolean(initial) || inline);
   const [state, setState] = useState({ loading: false, error: '', total: 0, people: [] });
   const [active, setActive] = useState(0);
   const boxRef = useRef(null);
@@ -466,7 +467,7 @@ function TopSearch({ member, ready, photos, onOpen, onPool }) {
     function onDown(event) {
       if (boxRef.current && !boxRef.current.contains(event.target)) {
         setFocused(false);
-        if (!inputRef.current?.value.trim()) setExpanded(false);
+        if (!inline && !inputRef.current?.value.trim()) setExpanded(false);
       }
     }
     document.addEventListener('pointerdown', onDown);
@@ -491,7 +492,7 @@ function TopSearch({ member, ready, photos, onOpen, onPool }) {
   function collapse() {
     setQuery('');
     setFocused(false);
-    setExpanded(false);
+    setExpanded(inline);
     inputRef.current?.blur();
   }
 
@@ -518,7 +519,7 @@ function TopSearch({ member, ready, photos, onOpen, onPool }) {
 
   return (
     <div
-      className={`ldTopSearch ${expanded ? 'isExpanded' : ''} ${open ? 'isOpen' : ''}`}
+      className={`ldTopSearch ${expanded ? 'isExpanded' : ''} ${open ? 'isOpen' : ''} ${inline ? 'isInline' : ''}`}
       ref={boxRef}
     >
       <div className="ldTopSearchField" aria-hidden={!expanded}>
@@ -583,7 +584,7 @@ function TopSearch({ member, ready, photos, onOpen, onPool }) {
                   key={person.key}
                   role="option"
                   aria-selected={index === active}
-                  className={`ldTopResult ${index === active ? 'isActive' : ''}`}
+                  className={`ldTopResult ${index === active ? 'isActive' : ''} ${person.open ? '' : 'isClosed'}`}
                   style={{ '--i': index }}
                   onMouseEnter={() => setActive(index)}
                   onClick={() => onOpen(person)}
@@ -591,13 +592,10 @@ function TopSearch({ member, ready, photos, onOpen, onPool }) {
                   <Avatar person={person} photo={photos[person.key]} size={40} />
                   <span className="ldResultText">
                     <b>{person.name}</b>
-                    <small>{person.yearGroup || 'The British School'}</small>
                   </span>
                   <span className={`ldBadge ${person.open ? 'isOpen' : person.pending ? 'isPending' : ''}`}>
                     {person.open ? (
-                      <>
-                        View portfolio <ArrowUpRight />
-                      </>
+                      <ArrowUpRight />
                     ) : person.pending ? (
                       <>
                         <Clock3 /> Pending
@@ -894,7 +892,7 @@ export default function Landing() {
         </a>
 
         <nav className="ldTopNav">
-          <TopSearch member={member} ready={status === 'ready'} photos={photos} onOpen={openPerson} onPool={setSearchPool} />
+          {!member && <TopSearch member={member} ready={status === 'ready'} photos={photos} onOpen={openPerson} onPool={setSearchPool} />}
           <ThemeToggle className="ldThemeToggle" />
           {member ? (
             <>
@@ -902,10 +900,13 @@ export default function Landing() {
                 <i />
                 {directory.viewer?.name || 'Signed in'}
               </span>
-              <a className="ldLogin isQuiet" href="/login">
-                <LayoutGrid />
-                Workspace
-              </a>
+              {directory.viewer?.workspace && (
+                <a className="ldLogin ldWorkspaceBtn" href="/login?workspace=1">
+                  <LayoutGrid />
+                  Workspace
+                </a>
+              )}
+              <ExploreApps className="ldExplore" />
               <button type="button" className="ldIconBtn" onClick={signOut} aria-label="Sign out">
                 <LogOut />
               </button>
@@ -938,9 +939,9 @@ export default function Landing() {
 
           <div className="ldActions">
             {member ? (
-              <button type="button" className="ldGhostBtn" onClick={feelingCurious}>
-                <Shuffle /> I’m feeling curious
-              </button>
+              <div className="ldCentreSearch">
+                <TopSearch member={member} ready={status === 'ready'} photos={photos} onOpen={openPerson} onPool={setSearchPool} inline />
+              </div>
             ) : (
               <a className="ldCta" href={LOGIN_TO_GALLERY}>
                 <LogIn /> Sign in to view portfolios
@@ -949,7 +950,7 @@ export default function Landing() {
           </div>
 
           {/* Only status and search messages; no student counts. */}
-          {(status !== 'ready' || (member && searchPool)) && (
+          {status !== 'ready' && (
             <p className="ldMeta">
               {status === 'loading' && 'Gathering student journeys…'}
               {status === 'error' && 'Portfolios are resting — please try again shortly.'}
@@ -972,7 +973,7 @@ export default function Landing() {
       {notice && (
         <div className="ldNotice" role="status">
           <span>{notice}</span>
-          <a href="/login">Open workspace</a>
+          <a href="/login?workspace=1">Open workspace</a>
           <button type="button" aria-label="Dismiss" onClick={() => setNotice('')}>
             <X />
           </button>

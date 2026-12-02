@@ -43,6 +43,7 @@ import {
   LayoutDashboard,
   UserRound,
   Eye,
+  Home,
   FileText,
   Globe2,
   Image as ImageIcon,
@@ -75,6 +76,7 @@ import { supabase, hasSupabaseConfig } from './supabase';
 import {
   signOut,
   getAccount,
+  confirmMember,
   getParentChildren,
   searchStudents,
   loadJourney,
@@ -135,6 +137,8 @@ import './components/Workspace.css';
 import { scrollToSection, setPageScrollLocked } from './lib/smoothScroll';
 import { friendlyError } from './lib/friendly';
 import { TBS_LOGO_WHITE, useColourLogo } from './lib/brand';
+import { ssoStatus, panthersSignInUrl, currentReturnUrl, ssoIntent, redeemFromHash, signOutAndContinue } from './sso';
+import ExploreApps from './components/ExploreApps';
 
 const TBS_LOGO =
   'https://tbspanthers.british-school.org/wp-content/uploads/2024/12/TBS.png';
@@ -993,7 +997,28 @@ async function draftQuotesInBatch(checked, email, { maxDrafts = 12, maxScan = 30
   return { made, scanned, remaining: Math.max(0, candidates.length - scanned) };
 }
 
+/* Single sign-in: a page opened with a pass from the Panthers App swaps it for a session first
+ * (and a sign-out passing through signs out first). Everything else is exactly as before. */
 export default function App() {
+  const [intent] = useState(() => ssoIntent());
+  const [done, setDone] = useState(!intent);
+
+  useEffect(() => {
+    if (intent === 'ticket') {
+      redeemFromHash().then(path => {
+        if (path && path !== window.location.pathname + window.location.search) window.location.replace(path);
+        else setDone(true);
+      });
+    } else if (intent === 'signout') {
+      signOutAndContinue();
+    }
+  }, [intent]);
+
+  if (!done) return <Splash text={intent === 'signout' ? 'Signing you out…' : 'Signing you in…'} />;
+  return <AppRoutes />;
+}
+
+function AppRoutes() {
   const params = new URLSearchParams(location.search);
 
   const token = location.pathname.startsWith('/p/')
@@ -1257,7 +1282,31 @@ function PrivateApp() {
           };
         }
 
+        /* Anyone the server accepts as a member but who has no Panthers role
+         * (school staff on any @british-school.org email, award staff not on the
+         * Panthers list) gets a viewer account: Browse portfolios, plus the Award
+         * tabs if assigned. A switched-off Panthers user is refused by the server. */
+        if (!nextAccount) {
+          const ok = await confirmMember().catch(() => false);
+          if (ok) {
+            nextAccount = {
+              email: session.user.email,
+              full_name: session.user.user_metadata?.full_name || session.user.email,
+              role: 'SchoolStaff'
+            };
+          }
+        }
+
         const params = new URLSearchParams(window.location.search);
+
+        /* School email: after sign-in, land on the portfolio home page (search and
+         * view). The Workspace button there opens /login?workspace=1. */
+        const isSchoolEmail = /@british-school\.org$/i.test(session.user.email || '');
+        const wantsWorkspace = params.get('workspace') === '1' || params.get('edit') || params.get('tab') || params.get('next');
+        if (nextAccount && isSchoolEmail && !wantsWorkspace) {
+          window.location.replace('/');
+          return;
+        }
 
         /* "View all portfolios" signs in, then returns to the landing page.
          * Only same-site paths are accepted, and this happens once. */
@@ -1334,6 +1383,12 @@ function PrivateApp() {
 }
 
 function Login({ onRequestAccess }) {
+  /* Single sign-in on: "Continue with Panthers" leads. The emailed code stays one tap away,
+   * permanently, for school staff and anyone who has trouble. */
+  const [sso, setSso] = useState(null);
+  const [useCode, setUseCode] = useState(false);
+  useEffect(() => { ssoStatus().then(setSso); }, []);
+  const showSso = Boolean(sso?.enabled) && !useCode;
   const [email, setEmail] = useState('');
   const [phase, setPhase] = useState('email');
   const [otp, setOtp] = useState(Array(6).fill(''));
@@ -1464,7 +1519,33 @@ function Login({ onRequestAccess }) {
           <small>THE BRITISH SCHOOL · NEW DELHI</small>
           <h2>Student<br />Journey</h2>
 
-          {phase === 'email' ? (
+          {!sso ? (
+            <p>One moment…</p>
+          ) : showSso ? (
+            <>
+              <p>Choose how you would like to sign in.</p>
+              <div className="loginChoice">
+                <span className="loginChoiceLabel">Parents and students</span>
+                <button type="button" className="panthersSsoBtn"
+                  onClick={() => window.location.assign(panthersSignInUrl(sso.login_url, 'journey', currentReturnUrl()))}>
+                  CONTINUE WITH PANTHERS <b>→</b>
+                </button>
+                <p className="panthersSsoNote">Already signed in to the Panthers App? No code needed.</p>
+              </div>
+              <div className="loginChoice">
+                <span className="loginChoiceLabel">School staff (@british-school.org)</span>
+                <button type="button" className="codeSignInBtn" onClick={() => setUseCode(true)}>
+                  SIGN IN WITH AN EMAIL CODE <b>→</b>
+                </button>
+                <p className="panthersSsoNote">We email you a 6-digit code. Always available.</p>
+              </div>
+              {onRequestAccess && (
+                <button type="button" className="loginRequest" onClick={onRequestAccess}>
+                  Not part of TBS? <b>Request access</b>
+                </button>
+              )}
+            </>
+          ) : phase === 'email' ? (
             <>
               <p>Enter your registered school email to access your private portfolio workspace.</p>
               <div className="miniBadge">6-DIGIT MAGIC CODE</div>
@@ -1490,6 +1571,12 @@ function Login({ onRequestAccess }) {
               </button>
 
               <em>A 6-digit access code will be sent to your registered email.</em>
+
+              {sso?.enabled && (
+                <button type="button" className="staffLink" onClick={() => { setUseCode(false); setError(''); }}>
+                  ← Other sign-in options
+                </button>
+              )}
 
               {onRequestAccess && (
                 <button type="button" className="loginRequest" onClick={onRequestAccess}>
@@ -1629,7 +1716,8 @@ function Portal({ session, account, children, selected, setSelected, initialTab 
 
   /* Staff-only accounts open on "Enter awards". */
   useEffect(() => {
-    if (staffOnly && awardRole && ['overview', 'journey', 'profile', 'media'].includes(tab)) setTab('award-entry');
+    if (!staffOnly || awardRole === undefined) return;
+    if (['overview', 'journey', 'profile', 'media'].includes(tab)) setTab(awardRole ? 'award-entry' : 'browse');
   }, [staffOnly, awardRole]);
 
   /* Pending directory access requests (badge in the side nav). */
@@ -1747,7 +1835,7 @@ function Portal({ session, account, children, selected, setSelected, initialTab 
   const panthersTabs = admin || coach ? ['award-panthers', 'award-comments'] : [];
   const awardTabs = [...academicTabs, ...panthersTabs];
   const navGroups = staffOnly
-    ? [['Panthers awards', panthersTabs], ['Academic awards', academicTabs]]
+    ? [['Portfolios', ['browse']], ['Panthers awards', panthersTabs], ['Academic awards', academicTabs]]
     : [
         ['Me', ['overview', 'profile']],
         ['Journey', ['journey', 'media']],
@@ -1842,6 +1930,7 @@ function Portal({ session, account, children, selected, setSelected, initialTab 
                 : account.role}
             </small>
           </span>
+          <ExploreApps />
           <button onClick={signOut} aria-label="Sign out" title="Sign out">
             <LogOut />
           </button>
@@ -1858,6 +1947,10 @@ function Portal({ session, account, children, selected, setSelected, initialTab 
                 : selected?.full_name || data?.student?.full_name || 'Student Journey'}
             </strong>
           </div>
+
+          <a className="portfolioHomeBtn" href="/">
+            <Home size={15} /> Portfolio home
+          </a>
 
           {studentId && !globalTab && (
             <button
@@ -3254,6 +3347,37 @@ function SchoolSharingSettings({ superadmin }) {
           <i />
         </button>
       </div>
+
+      <h3 className="roleAccessHead">Community access by role</h3>
+      <p className="roleAccessNote">
+        Choose who may view the public content of other students’ portfolios. Admins and SuperAdmins always can.
+        A portfolio you close is closed to everyone except the student, their parents, Admins and people you approve.
+      </p>
+      {[
+        ['community_students', 'Students', true],
+        ['community_school_staff', 'School staff (@british-school.org)', true],
+        ['community_coaches', 'Coaches', true],
+        ['community_parents', 'Parents (see “Request access” when off)', false],
+        ['community_others', 'Everyone else (e.g. UniformShop)', false]
+      ].map(([key, label, dflt]) => {
+        const on = settings?.[key] ? settings[key] === 'on' : dflt;
+        return (
+          <div key={key} className={`communityAccess roleRow ${on ? 'isOpen' : ''}`}>
+            <Users />
+            <div>
+              <h3>{label}</h3>
+              <p>{on ? 'On — can view public content.' : 'Off — sees name and photo, and can request access.'}</p>
+            </div>
+            <button
+              type="button" role="switch" aria-checked={on} aria-label={`Community access: ${label}`}
+              className="communitySwitch" onClick={() => flip(key, on ? 'off' : 'on')}
+              disabled={!superadmin || !settings || busy === key}
+            >
+              <i />
+            </button>
+          </div>
+        );
+      })}
 
       {(() => {
         const showRank = (settings?.team_ranking || 'on') !== 'off';

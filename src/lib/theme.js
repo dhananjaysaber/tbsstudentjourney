@@ -31,8 +31,9 @@ function stored() {
   }
 }
 
+/* Dark is the default for everyone until they choose. */
 function systemTheme() {
-  return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  return 'dark';
 }
 
 export function currentTheme() {

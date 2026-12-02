@@ -14,9 +14,7 @@
       var theme = null;
       try { theme = localStorage.getItem(portfolio ? 'tbs-theme-portfolio-v2' : 'tbs-theme'); } catch (e) {}
       if (theme !== 'light' && theme !== 'dark') {
-        theme = portfolio
-          ? 'light'
-          : window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        theme = 'dark'; /* dark is the default for everyone until they choose */
       }
       document.documentElement.setAttribute('data-theme', theme);
       var meta = document.querySelector('meta[name="theme-color"]');
